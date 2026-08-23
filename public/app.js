@@ -640,6 +640,30 @@ function caretOffsetIn(el) {
   return pre.toString().length;
 }
 
+// The same offsets, but counted in EDIT-SOURCE characters: the reveal rewrite turns an
+// anchor into "[[Name]]" (four characters longer than the anchor's text), so a caret
+// measured on the live DOM and restored on the rewritten line would slide into the link.
+// Measuring on a clone that has already been through toEditSource keeps them in step.
+function sourceCaretOffsets(el) {
+  const sel = getSelection();
+  if (!sel.rangeCount) return null;
+  const r = sel.getRangeAt(0);
+  if (!el.contains(r.startContainer) || !el.contains(r.endContainer)) return null;
+  const upto = (container, offset) => {
+    const pre = document.createRange();
+    pre.selectNodeContents(el);
+    try { pre.setEnd(container, offset); } catch { return null; }
+    const clone = document.createElement('div');
+    clone.append(pre.cloneContents());
+    toEditSource(clone);   // no fmt: the live block marker is already part of the clone
+    return (clone.textContent || '').length;
+  };
+  const start = upto(r.startContainer, r.startOffset);
+  if (start === null) return null;
+  const end = r.collapsed ? start : upto(r.endContainer, r.endOffset);
+  return [start, end === null ? start : end];
+}
+
 // plain-text offset of the selection FOCUS (the moving end of a shift-selection),
 // unlike caretOffsetIn which reports the range start
 function selFocusOffsetIn(el) {
@@ -1484,10 +1508,11 @@ function commitPending(redecorateOk = false) {
             return d;
           })();
       if (display !== el.innerHTML) {
-        const off = caretOffsetIn(el);
-        const selLen = getSelection().rangeCount ? getSelection().toString().length : 0;
+        // offsets in source characters — `display` IS the source, and it can be longer than
+        // what the caret was measured against (a just-picked [[link]] anchor, say)
+        const off = sourceCaretOffsets(el);
         el.innerHTML = display;
-        if (off !== null) selectPlainRange(el, off, off + selLen);
+        if (off) selectPlainRange(el, off[0], off[1]);
       }
     }
   }

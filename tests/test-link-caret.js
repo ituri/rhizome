@@ -40,6 +40,15 @@ const cookieFrom = sc => { const m = (sc || '').match(/rz_session=([^;]+)/); ret
   await p.keyboard.type('x [[Foob', { delay: 20 }); await sleep(500);
   ok((await p.evaluate(() => document.querySelectorAll('.pop-item').length)) > 0, 'Link-Vorschläge offen');
   await p.keyboard.press('Tab'); await sleep(900);
+  const caret = await p.evaluate(() => {
+    const el = document.querySelector('.item[data-id="n1"] .content');
+    const sel = getSelection();
+    if (!sel.rangeCount || !el.contains(sel.anchorNode)) return { off: -1, len: (el.textContent || '').length };
+    const r = document.createRange(); r.selectNodeContents(el);
+    r.setEnd(sel.getRangeAt(0).endContainer, sel.getRangeAt(0).endOffset);
+    return { off: r.toString().length, len: (el.textContent || '').length };
+  });
+  ok(caret.off === caret.len, `Caret steht am Zeilenende (${caret.off} von ${caret.len})`);
   await p.keyboard.type('ZZ'); await sleep(400);
   ok((await line()) === 'x [[Foobar]] ZZ', `Cursor steht hinter dem Link ("${await line()}")`);
 
