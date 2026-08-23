@@ -620,12 +620,21 @@ function pickLink(it) {
   insertInlineAtCaret(sel, r, a);
   scheduleCommit(ctx.el);
   markDirty();
+  // rhizome: while the line stays focused it goes back to markdown source, and "[[Name]]" is
+  // four characters longer than the anchor's text. That rewrite restores the caret by plain
+  // offset, which would drop it back inside the brackets — so redecorate right here and park
+  // the caret behind the closing "]]" and its trailing space. A #/@ tag keeps its "#Name"
+  // source, so only a plain link grows.
+  const grow = sig ? 0 : 4;
+  const off = caretOffsetIn(ctx.el);
   if (it.create) {
     // make the freshly created item visible (page + sidebar) without losing the caret
-    const off = caretOffsetIn(ctx.el);
     commitActiveText();
     renderPage();
-    if (off !== null) focusItem(ctx.id, ctx.field, off);
+    if (off !== null) focusItem(ctx.id, ctx.field, off + grow);
+  } else {
+    commitActiveText(true);   // rewrite to edit source now, not on the debounce
+    if (off !== null) setCaretOffset(ctx.el, off + grow);
   }
 }
 

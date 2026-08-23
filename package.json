@@ -71,6 +71,7 @@
     "test:clientip": "node tests/test-client-ip.js",
     "test:palettedelete": "node tests/test-palette-delete.js",
     "test:linkclick": "node tests/test-link-click.js",
+    "test:linkcaret": "node tests/test-link-caret.js",
     "test:jumpcreate": "node tests/test-jump-create.js",
     "test:web-split": "node tests/test-web-split.js",
     "test:web-multiline": "node tests/test-web-multiline.js",
