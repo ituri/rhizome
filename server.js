@@ -727,9 +727,23 @@ function cloneSubtreeInDoc(doc, id) {
   n.children = (src.children || []).map(c => cloneSubtreeInDoc(doc, c));
   return n.id;
 }
+// Plenty of bullets only MENTION the tag (the help page, a roadmap entry) — the template is the
+// one that IS the tag and has children, picked deterministically so server, web and iOS all seed
+// a day from the same bullet (see applyDailyTemplate in app2.js).
+const DAILY_TAG = '#daily-template';
+function dailyTemplateInDoc(doc, exclude) {
+  const tagOnly = k => !serverPlain(doc.nodes[k].text || '').replace(DAILY_TAG, '').trim();
+  const cands = Object.keys(doc.nodes).filter(k => k !== exclude
+    && serverPlain(doc.nodes[k].text || '').includes(DAILY_TAG)
+    && (doc.nodes[k].children || []).length);
+  cands.sort((a, b) => (tagOnly(a) ? 0 : 1) - (tagOnly(b) ? 0 : 1)
+    || (doc.nodes[a].c || 0) - (doc.nodes[b].c || 0)
+    || (a < b ? -1 : a > b ? 1 : 0));
+  return cands[0] || null;
+}
 function applyDailyTemplateInDoc(doc, dayId) {
-  const tpl = Object.keys(doc.nodes).find(k => serverPlain(doc.nodes[k].text || '').includes('#daily-template'));
-  if (!tpl || tpl === dayId) return;
+  const tpl = dailyTemplateInDoc(doc, dayId);
+  if (!tpl) return;
   for (const c of (doc.nodes[tpl].children || [])) {
     doc.nodes[dayId].children.push(cloneSubtreeInDoc(doc, c));
   }

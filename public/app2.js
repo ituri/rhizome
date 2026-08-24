@@ -1642,9 +1642,24 @@ function ensureDay(iso) {
 // The children of a bullet tagged #daily-template seed every freshly created journal day
 // (deep copies — the template itself stays untouched). No template → the day starts empty,
 // as before. Same convention on iOS and in the server's capture path.
+const DAILY_TAG = '#daily-template';
+// Plenty of bullets only MENTION the tag (the help page, a roadmap entry). The template is the
+// one that IS the tag and has children — and the pick has to be deterministic, or the same graph
+// seeds a day differently on every device: iOS scans an unordered dictionary and silently skipped
+// the template on 3 of 8 self-created days once a childless roadmap note mentioned the tag.
+window.dailyTemplateId = function dailyTemplateId(exclude) {
+  const tagOnly = id => !plainOf(doc.nodes[id].text || '').replace(DAILY_TAG, '').trim();
+  const cands = Object.keys(doc.nodes).filter(id => id !== exclude
+    && plainOf(doc.nodes[id].text || '').includes(DAILY_TAG)
+    && (doc.nodes[id].children || []).length);
+  cands.sort((a, b) => (tagOnly(a) ? 0 : 1) - (tagOnly(b) ? 0 : 1)
+    || (doc.nodes[a].c || 0) - (doc.nodes[b].c || 0)
+    || (a < b ? -1 : a > b ? 1 : 0));
+  return cands[0] || null;
+};
 function applyDailyTemplate(day) {
-  const tpl = Object.keys(doc.nodes).find(id => plainOf(doc.nodes[id].text || '').includes('#daily-template'));
-  if (!tpl || tpl === day) return;
+  const tpl = window.dailyTemplateId(day);
+  if (!tpl) return;
   for (const c of kidsOf(tpl)) insertAt(day, kidsOf(day).length, cloneSubtree(c));
 }
 function findDay(iso) {

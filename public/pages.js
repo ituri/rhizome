@@ -1195,7 +1195,7 @@ window.buildRoamCalendar = function buildRoamCalendar(onPick, onEscape) {
     const journalDays = new Set();
     if (typeof doc !== 'undefined' && doc?.nodes) {
       const tplCounts = new Map();
-      const tpl = Object.keys(doc.nodes).find(id => plainOf(doc.nodes[id].text || '').includes('#daily-template'));
+      const tpl = window.dailyTemplateId();   // same deterministic pick the seeding uses
       if (tpl) {
         const walkTpl = id => {
           for (const c of kidsOf(id)) {

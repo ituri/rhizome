@@ -20,10 +20,14 @@ const srv = spawn('node', [path.join(__dirname, '..', 'server.js')],
 (async () => {
   for (let i = 0; i < 50; i++) { try { const r = await fetch(base + '/api/me'); if (r.status) break; } catch { /* boot */ } await sleep(200); }
 
-  // seed a doc with a template: Daily #daily-template → #Log → (empty)
+  // seed a doc with a template: Daily #daily-template → #Log → (empty).
+  // `decoy` is a childless bullet that merely MENTIONS the tag (a roadmap note) and comes FIRST
+  // in key order — the real bug: whoever picked "any node containing the tag" seeded the day from
+  // it and produced an empty day instead of #Log.
   const doc = { root: 'root', nodes: {
-    root: { id: 'root', text: '', children: ['tpl'] },
-    tpl: { id: 'tpl', text: 'Daily <span class="tag" data-tag="#daily-template">#daily-template</span>', children: ['log'] },
+    root: { id: 'root', text: '', children: ['decoy', 'tpl'] },
+    decoy: { id: 'decoy', text: 'Umgesetzt — Vergleich gegen das <span class="tag" data-tag="#daily-template">#daily-template</span>', children: [], c: 1 },
+    tpl: { id: 'tpl', text: 'Daily <span class="tag" data-tag="#daily-template">#daily-template</span>', children: ['log'], c: 2 },
     log: { id: 'log', text: '<span class="tag" data-tag="#Log">#Log</span>', children: ['sub'] },
     sub: { id: 'sub', text: '', children: [] },
   } };
@@ -57,10 +61,11 @@ const srv = spawn('node', [path.join(__dirname, '..', 'server.js')],
     const day = ensureDay('2031-05-05');
     markDirty();
     const kids = kidsOf(day).map(id => ({ id, text: plainOf(N(id).text), sub: kidsOf(id).length }));
-    return { kids, tplKids: kidsOf('tpl').length };
+    return { kids, tplKids: kidsOf('tpl').length, pick: window.dailyTemplateId() };
   });
   ok(web.kids.some(k => /#Log/.test(k.text) && k.sub === 1), `web ensureDay seeds a fresh day from the template (${JSON.stringify(web.kids)})`);
   ok(web.tplKids === 1, 'web: template untouched');
+  ok(web.pick === 'tpl', `web picks the real template over the childless mention (${web.pick})`);
   await browser.close();
 
   console.log(fl ? `\n${fl} DAILY-TEMPLATE TESTS FAILING` : '\nDAILY-TEMPLATE TESTS PASSED');
