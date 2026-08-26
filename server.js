@@ -797,10 +797,10 @@ function captureText(g, text, device, bullet, html, opts = {}) {
   const files = cleanCaptureFiles(opts.files);
   if (files.length) {
     const capText = String(text || '').replace(/[\r\n]+/g, ' ').trim();
-    const caption = html ? sanitizeServerHtml(capText) : escHtml(capText);
+    const caption = linkifyWikiInDoc(doc, html ? sanitizeServerHtml(capText) : escHtml(capText));
     const nodeId = addChild(doc, inboxId, makeNode(caption, { files }));
     for (const child of (Array.isArray(opts.children) ? opts.children : []).slice(0, 20)) {
-      const line = sanitizeServerHtml(String(child).replace(/[\r\n]+/g, ' ').trim());
+      const line = linkifyWikiInDoc(doc, sanitizeServerHtml(String(child).replace(/[\r\n]+/g, ' ').trim()));
       if (line) addChild(doc, nodeId, makeNode(line));
     }
     commitDoc(g, doc);
@@ -809,7 +809,7 @@ function captureText(g, text, device, bullet, html, opts = {}) {
   // html mode: store one pre-formatted line (e.g. a titled <a href> link from the share sheet)
   // as inline HTML — sanitized, not escaped — instead of splitting/escaping plain text.
   if (html) {
-    const cleaned = sanitizeServerHtml(String(text).replace(/[\r\n]+/g, ' ').trim());
+    const cleaned = linkifyWikiInDoc(doc, sanitizeServerHtml(String(text).replace(/[\r\n]+/g, ' ').trim()));
     if (!cleaned) return 0;
     addChild(doc, inboxId, makeNode(cleaned));
     commitDoc(g, doc);
@@ -822,7 +822,7 @@ function captureText(g, text, device, bullet, html, opts = {}) {
   for (const line of lines) {
     const indent = line.match(/^[\t ]*/)[0];
     const depth = [...indent].reduce((d, ch) => d + (ch === '\t' ? 2 : 1), 0);
-    const node = makeNode(escHtml(line.trim().replace(/^([-*•]|\d+[.)])\s+/, '')));
+    const node = makeNode(linkifyWikiInDoc(doc, escHtml(line.trim().replace(/^([-*•]|\d+[.)])\s+/, ''))));
     doc.nodes[node.id] = node;
     while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
     const parent = stack.length ? stack[stack.length - 1].id : inboxId;
@@ -998,6 +998,69 @@ function sanitizeDocNodes(doc) {
 
 const serverPlain = html => String(html || '').replace(/<[^>]+>/g, '')
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').trim();
+
+/* ---------- [[wiki links]] in API writes (mirrors the client's linkifyWikiLinks, pages.js:1305)
+   Text written through the REST API / MCP arrives as raw markup, so "[[Forgejo]]" stayed literal
+   text in the doc. The client turns literal wiki links into real links only ONCE, at page load
+   (migrateWikiLinks) — so a link an agent wrote was dead text in every already-open tab until
+   somebody reloaded. Resolving it here, at the write, makes it a real link for every client at
+   once. Only API writes are resolved: a browser finalises its own links when the caret leaves
+   the line, and its mid-typing text (auto-closed "[[SO" → "[[SO]]") must NOT spawn a page per
+   prefix — see the linkspam suite. ---------- */
+const WIKI_LINK_RE = /([#@]?)\[\[([^[\]\n|]+)(?:\|([^[\]\n]+))?\]\]/g;
+
+// "July 14th, 2026" → "2026-07-14" (client: parseRoamDate) — a date links to its journal day
+function roamDateIso(title) {
+  const m = String(title).trim().match(/^(\w+) (\d{1,2})(?:st|nd|rd|th), (\d{4})$/);
+  const mon = m ? MONTHS_LONG.indexOf(m[1]) : -1;
+  return mon < 0 ? null : `${m[3]}-${pad2(mon + 1)}-${pad2(Number(m[2]))}`;
+}
+
+// the page a [[title]] points at: its journal day for a date, else the existing top-level
+// page with that title (case-insensitive), else a freshly created one
+function findOrCreatePageInDoc(doc, title) {
+  const want = String(title).trim();
+  if (!want) return null;
+  const iso = roamDateIso(want);
+  if (iso) return ensureDayInDoc(doc, iso);
+  const root = doc.root || 'root';
+  const lower = want.toLowerCase();
+  const hit = (doc.nodes[root].children || [])
+    .find(cid => serverPlain(doc.nodes[cid]?.text || '').toLowerCase() === lower);
+  if (hit) return hit;
+  const node = makeNode(escHtml(want));
+  doc.nodes[node.id] = node;
+  nodeInsert(doc, root, undefined, node.id);
+  return node.id;
+}
+
+// resolve literal [[Page]] / [[Page|Alias]] / #[[Tag]] in stored HTML into real anchors,
+// leaving the insides of existing links and code spans alone
+function linkifyWikiInDoc(doc, html) {
+  if (!html || !String(html).includes('[[')) return html;
+  let out = '', inLink = 0;
+  for (const part of String(html).split(/(<[^>]+>)/)) {
+    if (part.startsWith('<')) {
+      if (/^<(a|code)\b/i.test(part)) inLink++;
+      else if (/^<\/(a|code)\s*>/i.test(part)) inLink = Math.max(0, inLink - 1);
+      out += part;
+      continue;
+    }
+    if (inLink || !part.includes('[[')) { out += part; continue; }
+    out += part.replace(WIKI_LINK_RE, (m, sig, target, alias) => {
+      const id = findOrCreatePageInDoc(doc, serverPlain(target));
+      if (!id) return m;
+      const label = String(alias || target).trim();
+      if (sig) {
+        const tag = sig + serverPlain(target);
+        return `<a href="#/n/${id}" rel="noopener" class="tag${sig === '@' ? ' mention' : ''}"`
+          + ` data-tag="${escHtml(tag).replace(/"/g, '&quot;')}">${sig}${String(target).trim()}</a>`;
+      }
+      return `<a href="#/n/${id}" rel="noopener">${label}</a>`;
+    });
+  }
+  return out;
+}
 
 // mirrors are interactive instances: content reads/writes route to the node that owns
 // the content; structural ops act on the instance (same rule as the client)
@@ -1212,7 +1275,7 @@ async function handleV1(req, res, url, g, scope) {
     if (!doc.nodes[parent]) return send(res, 400, { error: 'unknown parent node' });
     const now = Date.now();
     const node = {
-      id: uid(), text: sanitizeServerHtml(body.text || ''),
+      id: uid(), text: linkifyWikiInDoc(doc, sanitizeServerHtml(body.text || '')),
       note: body.note != null ? String(body.note) : null,
       done: !!body.done, collapsed: false, children: [], c: now, m: now,
     };
@@ -1241,7 +1304,7 @@ async function handleV1(req, res, url, g, scope) {
     if (!sub && method === 'PATCH') {
       const body = await readJson(req);
       const n = doc.nodes[contentIdInDoc(doc, id)]; // content writes hit the owner
-      if ('text' in body) n.text = sanitizeServerHtml(String(body.text));
+      if ('text' in body) n.text = linkifyWikiInDoc(doc, sanitizeServerHtml(String(body.text)));
       if ('note' in body) n.note = body.note == null ? null : String(body.note);
       if ('done' in body) n.done = !!body.done;
       if ('collapsed' in body) doc.nodes[id].collapsed = !!body.collapsed; // expansion is per-instance
@@ -1640,6 +1703,9 @@ async function mcpCallTool(id, params, g, scope, req, url) {
           const dup = title && (doc.nodes[parent].children || []).find(cid => serverPlain(doc.nodes[cid]?.text || '').trim().toLowerCase() === title);
           if (dup) return fail(`a page with this title already exists: ${dup} — add to it, or pass allow_duplicate:true to create a second page anyway`);
         }
+        // resolved only past the duplicate check: a rejected call must leave no half-created
+        // page behind (linkify creates the pages a [[link]] points at)
+        node.text = linkifyWikiInDoc(doc, node.text);
         doc.nodes[node.id] = node;
         nodeInsert(doc, parent, args.index, node.id);
         commitDoc(g, doc, 'mcp');
@@ -1649,7 +1715,7 @@ async function mcpCallTool(id, params, g, scope, req, url) {
         const nid = String(args.id || '');
         if (!doc.nodes[nid]) return fail('node not found: ' + nid);
         const n = doc.nodes[contentIdInDoc(doc, nid)]; // content writes hit the owner (mirror-safe)
-        if ('text' in args) n.text = sanitizeServerHtml(String(args.text));
+        if ('text' in args) n.text = linkifyWikiInDoc(doc, sanitizeServerHtml(String(args.text)));
         if ('note' in args) n.note = args.note == null ? null : String(args.note);
         if ('done' in args) n.done = !!args.done;
         if ('format' in args) { if (args.format) n.format = String(args.format); else delete n.format; }

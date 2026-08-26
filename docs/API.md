@@ -137,6 +137,12 @@ it + its children; write scope), `GET /api/v1/search?q=&limit=`,
 `POST /api/v1/nodes/:id/complete {done}`, `POST /api/v1/nodes/:id/move {parent,index}`,
 `DELETE /api/v1/nodes/:id`.
 
+Written text is resolved on the way in: literal `[[Page]]`, `[[Page|Alias]]` and `#[[Tag]]`
+become real links (the page is found by title, case-insensitively, or created; a date links to
+its journal day), leaving existing links and `<code>` spans alone. This happens for API/MCP and
+capture writes only — a browser finalises its own links when the caret leaves the line. Without
+it an agent-written link stayed literal text in every open tab until someone reloaded the app.
+
 ## MCP server `/mcp` (Model Context Protocol)
 
 A hosted [MCP](https://modelcontextprotocol.io) endpoint so an MCP client (Claude Desktop,
