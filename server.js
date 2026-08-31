@@ -792,6 +792,15 @@ function captureText(g, text, device, bullet, html, opts = {}) {
     return t === want;
   });
   if (!inboxId) inboxId = addChild(doc, dayId, makeNode(escHtml(target)));
+  // drop a leftover empty placeholder bullet under the capture bullet itself (e.g. the
+  // daily template's #Log carries one as a typing prompt) so the new line lands cleanly,
+  // not after a blank sibling
+  for (const cid of [...doc.nodes[inboxId].children]) {
+    if (justMade(cid) && isBlankBullet(doc.nodes[cid])) {
+      doc.nodes[inboxId].children = doc.nodes[inboxId].children.filter(x => x !== cid);
+      delete doc.nodes[cid];
+    }
+  }
   // attachment capture: one node carrying the uploaded file(s), with an optional caption and
   // "Quelle: <link>" style sub-bullets. Used by the share sheet for shared PDFs / web images.
   const files = cleanCaptureFiles(opts.files);
