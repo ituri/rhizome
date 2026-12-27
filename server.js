@@ -1213,6 +1213,34 @@ async function readJson(req) {
   return JSON.parse((await readBody(req)).toString('utf8') || '{}');
 }
 
+// a client's op batch → the graph (shared by /api/g/:g/ops and /api/v1/ops)
+function applyClientOps(g, body) {
+  if (!g.store.doc) g.store.doc = { root: 'root', nodes: { root: { id: 'root', text: '', note: null, done: false, collapsed: false, children: [] } } };
+  const fresh = body.ops.filter(op => op && (op.id == null || !g.seenOps.has(op.id))); // idempotent: drop re-sends
+  for (const op of fresh) { // sanitize incoming text/note server-side (same guarantee as the doc path)
+    if (op.data) { if (typeof op.data.text === 'string') op.data.text = sanitizeServerHtml(op.data.text); if (typeof op.data.note === 'string') op.data.note = sanitizeServerHtml(op.data.note); }
+    if (op.patch) { if (typeof op.patch.text === 'string') op.patch.text = sanitizeServerHtml(op.patch.text); if (typeof op.patch.note === 'string') op.patch.note = sanitizeServerHtml(op.patch.note); }
+  }
+  // a device that was offline for days keeps sending ops parented to ITS copy of a day
+  // the server has since merged away — re-point them, or they'd land at the document root
+  for (const op of fresh) {
+    let p = op.parent, guard = 8;
+    while (p != null && g.calMerged.has(p) && guard-- > 0) p = g.calMerged.get(p);
+    if (p !== op.parent) op.parent = p;
+  }
+  const applied = applyOpsToDoc(g.store.doc, fresh, trashSubtreeInDoc);
+  for (const op of fresh) markSeen(g, op.id);
+  g.historyDevice = String(body.deviceName || '').slice(0, 60) || g.historyDevice;
+  // an insert that duplicates a calendar slot another device already filled is healed
+  // here; the merge isn't expressible as ops, so peers get a plain version bump under a
+  // foreign origin — every client (including the sender) refetches the whole doc
+  const healed = applied.length ? mergeDuplicateCalNodes(g.store.doc, g.calMerged) : 0;
+  if (healed) persistCalMerged(g);
+  const v = healed ? commitDoc(g, g.store.doc, 'calendar-heal')
+    : applied.length ? commitOps(g, applied, body.device) : g.store.version;
+  return { version: v, applied: applied.length };
+}
+
 async function handleV1(req, res, url, g, scope) {
   if (!scope) { // no rzk_ key on the request — fall back to session / agent token (write scope)
     if (!apiAuthed(req, url)) return send(res, 401, { error: 'unauthorized — send Authorization: Bearer <rzk_… API key or agent token>' });
@@ -1233,6 +1261,7 @@ async function handleV1(req, res, url, g, scope) {
         'GET    /api/v1/doc',
         'GET    /api/v1/version',
         'GET    /api/v1/events              (SSE: {version} on connect + on every change)',
+        'POST   /api/v1/ops                 {ops:[…], device, deviceName} delta sync (like /api/g/:g/ops)',
         'POST   /api/v1/capture             {text} or raw text → today\'s journal Inbox',
         'GET    /api/v1/journal/today        find-or-create today\'s journal day node (+ its children)',
         'GET    /api/v1/search?q=&limit=',
@@ -1248,6 +1277,11 @@ async function handleV1(req, res, url, g, scope) {
   }
   if (path === '/api/v1/version' && method === 'GET') return send(res, 200, { version: g.store.version });
   if (path === '/api/v1/doc' && method === 'GET') return send(res, 200, { version: g.store.version, doc });
+  if (path === '/api/v1/ops' && method === 'POST') {   // delta sync, same as /api/g/:g/ops (sync clients with a key)
+    const body = await readJson(req);
+    if (!Array.isArray(body.ops)) return send(res, 400, { error: 'ops array required' });
+    return send(res, 200, applyClientOps(g, body));
+  }
   if (path === '/api/v1/events' && method === 'GET') {   // SSE — same hub as /api/g/:g/events
     res.writeHead(200, {
       'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store',
@@ -2893,30 +2927,7 @@ const server = http.createServer(async (req, res) => {
         if (seg === 'ops' && method === 'POST') {
           const body = await readJson(req);
           if (!Array.isArray(body.ops)) return send(res, 400, { error: 'ops array required' });
-          if (!g.store.doc) g.store.doc = { root: 'root', nodes: { root: { id: 'root', text: '', note: null, done: false, collapsed: false, children: [] } } };
-          const fresh = body.ops.filter(op => op && (op.id == null || !g.seenOps.has(op.id))); // idempotent: drop re-sends
-          for (const op of fresh) { // sanitize incoming text/note server-side (same guarantee as the doc path)
-            if (op.data) { if (typeof op.data.text === 'string') op.data.text = sanitizeServerHtml(op.data.text); if (typeof op.data.note === 'string') op.data.note = sanitizeServerHtml(op.data.note); }
-            if (op.patch) { if (typeof op.patch.text === 'string') op.patch.text = sanitizeServerHtml(op.patch.text); if (typeof op.patch.note === 'string') op.patch.note = sanitizeServerHtml(op.patch.note); }
-          }
-          // a device that was offline for days keeps sending ops parented to ITS copy of a day
-          // the server has since merged away — re-point them, or they'd land at the document root
-          for (const op of fresh) {
-            let p = op.parent, guard = 8;
-            while (p != null && g.calMerged.has(p) && guard-- > 0) p = g.calMerged.get(p);
-            if (p !== op.parent) op.parent = p;
-          }
-          const applied = applyOpsToDoc(g.store.doc, fresh, trashSubtreeInDoc);
-          for (const op of fresh) markSeen(g, op.id);
-          g.historyDevice = String(body.deviceName || '').slice(0, 60) || g.historyDevice;
-          // an insert that duplicates a calendar slot another device already filled is healed
-          // here; the merge isn't expressible as ops, so peers get a plain version bump under a
-          // foreign origin — every client (including the sender) refetches the whole doc
-          const healed = applied.length ? mergeDuplicateCalNodes(g.store.doc, g.calMerged) : 0;
-          if (healed) persistCalMerged(g);
-          const v = healed ? commitDoc(g, g.store.doc, 'calendar-heal')
-            : applied.length ? commitOps(g, applied, body.device) : g.store.version;
-          return send(res, 200, { version: v, applied: applied.length });
+          return send(res, 200, applyClientOps(g, body));
         }
         if (seg === 'events' && method === 'GET') {
           res.writeHead(200, {

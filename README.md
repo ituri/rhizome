@@ -75,6 +75,9 @@ straight into your own instance:
 - **[Rhizome Clipper](https://github.com/ituri/rhizome-clipper)** — a Firefox extension that
   drops the page you're reading into today's journal under a bullet you name (e.g. `Read`),
   through the capture API.
+- **[Rhizome for Obsidian](https://github.com/ituri/rhizome-obsidian)** — an Obsidian plugin that
+  syncs both ways in the background: pages become notes in a folder, journal days become daily
+  notes (matched by date, whatever the file is called), edits on either side reach the other.
 - **Built-in terminal client** — `npm run tui` opens a zero-dependency, ncurses-style
   outliner against the same `/api/v1`, straight from this repo.
 

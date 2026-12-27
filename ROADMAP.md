@@ -39,6 +39,7 @@ Status: ⬜ geplant · 🚧 in Arbeit · ✅ umgesetzt · ❌ verworfen
 | ⬜ | **Graph-View** | Zero-dep SVG/Canvas-Force-Layout aus dem Backlink-Graphen | Roams ikonisches Feature, hoher „Wow"-Wert |
 | ⬜ | **PDF-Highlights → Blocks** | PDF-Viewer, Markierungen werden zu verlinkten Blocks | Researcher-Workflow, client-seitig aufwändig |
 | ✅ | **Web-Clipper** | Firefox-Extension, clippt die Seite als Link unter einen frei wählbaren Node | Umgesetzt 2026-07-21 (eigenes Repo `~/dev/rhizome-clipper`): MV3, schreibt über `/api/v1` (rzk-Key), Ziel-Node + Server frei konfigurierbar |
+| ✅ | **Obsidian-Sync** | Obsidian-Plugin, synct Seiten und Journal-Tage in beide Richtungen, im Hintergrund | Umgesetzt 2026-12-27 (eigenes Repo `~/dev/rhizome-obsidian`): Seiten ↔ Ordner `Rhizome/`, Tage ↔ Daily Notes (per Datum erkannt, egal welches Namensformat; mehrere Dateien pro Tag gehen), keine IDs im Markdown (Zuordnung im Plugin-Zustand), SSE + Datei-Events, läuft auf genau einem Gerät. Server: `POST /api/v1/ops` (Delta-Sync mit API-Key). Test: `tests/test-v1-ops.js` + Suite im Plugin-Repo |
 | ⬜ | **LaTeX / Math-Rendering** | `$$…$$` rendern | Nur wenn eine gekapselte Client-Lib akzeptiert wird (Bruch mit zero-dep → bewusste Entscheidung) |
 | ⬜ | **Mermaid / Diagramme** | Diagramm-Blocks | Wie LaTeX: Dependency-Abwägung nötig |
 

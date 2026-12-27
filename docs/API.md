@@ -128,7 +128,9 @@ Auth: `Authorization: Bearer <token>` or `?token=`. The token is either the inst
 `rzk_…` (→ its bound graph; a `read` key may only GET, a `write` key may call everything —
 non-GET with a read key → **403**). A logged-in session also works (default graph).
 `GET /api/v1/doc`, `GET /api/v1/version`, `GET /api/v1/events` (**SSE** — `{version}` on
-connect and on every change, heartbeat `:hb`), `POST /api/v1/capture` (`{text}` or raw text
+connect and on every change, heartbeat `:hb`), `POST /api/v1/ops` (`{ops:[…], device, deviceName}` —
+the delta-sync path of `/api/g/:g/ops` for a client that only holds a key, e.g. the Obsidian sync
+plugin; write scope; ops are NOT link-resolved, the client sends finished HTML), `POST /api/v1/capture` (`{text}` or raw text
 → today's journal, under the `bullet` bullet (default `Inbox`)), `GET /api/v1/journal/today` (find-or-create today's day node, returns
 it + its children; write scope), `GET /api/v1/search?q=&limit=`,
 `GET /api/v1/nodes/:id` (`?tree=1&depth=N`), `GET /api/v1/nodes/:id/children`,
