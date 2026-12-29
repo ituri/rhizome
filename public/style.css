@@ -549,7 +549,7 @@ a.page-empty { opacity: 0.62; }
   color: var(--accent);
   background: var(--accent-soft);
   border-radius: 999px;   /* full capsule */
-  padding: 0.1em 0.25em 0.24em;   /* same glyph-to-edge space on all four sides (cap top, descender, side bearings) */
+  padding: 0.06em 0.4em;
   font-size: 1em;   /* Roam renders tags at full body size (.rm-page-ref--tag) */
   cursor: pointer;
   transition: background 0.15s;
@@ -2822,7 +2822,7 @@ html, body { font-size: 14px; line-height: 1.5; }
   color: var(--accent);
   background: var(--accent-soft);
   border-radius: 999px;
-  padding: 0.1em 0.25em 0.24em;   /* same glyph-to-edge space on all four sides (cap top, descender, side bearings) */
+  padding: 0.06em 0.4em;
   font-size: 1em;
   text-decoration: none;
 }
