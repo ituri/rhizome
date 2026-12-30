@@ -287,6 +287,8 @@ a.page-empty { opacity: 0.62; }
   .topbar-right { gap: 2px; flex: 1 1 auto; justify-content: flex-end; }
   .searchbox { flex: 0 1 120px; min-width: 44px; }
   #search { width: 100%; min-width: 0; }
+  /* without the wordmark the search box takes all the room the icons leave */
+  .hide-logo .searchbox { flex: 1 1 auto; }
 }
 
 .iconbtn {
