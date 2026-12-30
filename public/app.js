@@ -397,7 +397,8 @@ function decorate(html, opts = {}) {
         // in a span for dimming/hiding via CSS (Roam-style). Tags and block-refs are left alone.
         if (child.tagName === 'A' && !opts.plain && !opts.editing
             && /^#\/n\//.test(child.getAttribute('href') || '')
-            && !child.classList.contains('tag') && !child.classList.contains('block-ref')) {
+            && !child.classList.contains('tag') && !child.classList.contains('block-ref')
+            && !isBlockTarget((child.getAttribute('href') || '').slice(4))) {
           const ns = window.splitNamespace?.(child.textContent);
           if (ns) {
             child.classList.add('ns-ref');
@@ -536,6 +537,29 @@ function deleteSubtree(id) {
     if (doc.nodes[cur].mirror || mirrorCounts.has(cur)) mirrorsDirty = true; // an instance or a target left the doc
     delete doc.nodes[cur];
     parentMap.delete(cur);
+  }
+}
+
+// true when `id` is a block, not a page or a journal day (links to it are block references)
+function isBlockTarget(id) {
+  const n = doc.nodes[id];
+  return !!n && !n.cal && id !== ROOT && parentOf(id) !== ROOT && parentOf(id) != null;
+}
+
+// how often each BLOCK is referenced from elsewhere (((id)) refs and aliased links), shown as a
+// small count at the block like Roam. Rebuilt once per render — a cheap pass over texts with links.
+let blockRefCounts = new Map();
+function rebuildBlockRefCounts() {
+  blockRefCounts = new Map();
+  const re = /href="#\/n\/([A-Za-z0-9]+)"/g;
+  for (const id in doc.nodes) {
+    const t = doc.nodes[id].text;
+    if (!t || !t.includes('#/n/')) continue;
+    let m; re.lastIndex = 0;
+    while ((m = re.exec(t))) {
+      const tid = m[1];
+      if (tid !== id && isBlockTarget(tid)) blockRefCounts.set(tid, (blockRefCounts.get(tid) || 0) + 1);
+    }
   }
 }
 
@@ -2288,6 +2312,16 @@ function mountItem(id, underMatch = false) {
   }
   row.append(content);
 
+  const refs = blockRefCounts.get(cn.id);
+  if (refs) {
+    const rc = document.createElement('a');
+    rc.className = 'ref-count';
+    rc.href = '#/n/' + cn.id;   // zooming in lists the referencing blocks under "Linked from"
+    rc.title = `Referenced ${refs} time${refs === 1 ? '' : 's'}`;
+    rc.textContent = String(refs);
+    rc.contentEditable = 'false';
+    row.append(rc);
+  }
   if (cn.comments && cn.comments.length) {
     const chip = document.createElement('button');
     chip.className = 'comment-chip';
@@ -2411,6 +2445,7 @@ function renderPage() {
   selClear(false);
   elById.clear();
   rebuildMirrorCounts();
+  rebuildBlockRefCounts();
   computeSearch();
   renderCrumbs();
   renderZoomHead();
@@ -4092,7 +4127,17 @@ shellEl.addEventListener('focusout', e => {
     const before = titleBeforeEdit;
     titleBeforeEdit = null;
     const node = N(contentIdOf(ctx.id));
-    if (node && node.text !== before && window.pageTitleCollides?.(node.id)) {
+    const target = node && node.text !== before ? window.pageCollisionTarget?.(node.id) : null;
+    // a journal day is calendar structure — it never merges away (its rename is reverted below)
+    if (target && !SHARE_TOKEN && !node.cal && confirm(`“${plainOf(N(target).text).trim()}” already exists. Merge this page into it?\n\nIts bullets move to the end of that page and every link to this page points there.`)) {
+      snapshot();
+      window.mergePageInto(node.id, target);
+      markDirty();
+      zoomTo(target);
+      showToast('Pages merged');
+      return;
+    }
+    if (target) {
       recOld(node.id);
       node.text = before;
       touch(node.id);
@@ -5352,6 +5397,9 @@ function toEditSource(el, fmt) {
       a.replaceWith(document.createTextNode(m ? `((${m[1]}))` : ''));
     } else if (a.classList.contains('tag')) {
       a.replaceWith(document.createTextNode(a.getAttribute('data-tag') || a.textContent));
+    } else if (href.startsWith('#/n/') && isBlockTarget(href.slice(4))) {
+      // a block reference with its own link text (Roam's [text](((uid))))
+      a.replaceWith(document.createTextNode(`[${a.textContent}](((${href.slice(4)})))`));
     } else if (href.startsWith('#/n/')) {
       a.replaceWith(document.createTextNode(`[[${a.textContent}]]`));
     } else {
@@ -5381,6 +5429,10 @@ function editSourceHtml(text, fmt) {
 function resolveEditSource(html, resolveWiki = true) {
   let out = html;
   const unesc = s => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  // [text](((id))) → a block reference with its own link text. serializeChildren has already
+  // turned the inner ((id)) into an empty block-ref anchor; the alias is a plain link to the block.
+  out = out.replace(/\[([^[\]\n]+)\]\(<a href="#\/n\/([A-Za-z0-9]+)" class="block-ref"><\/a>\)/g,
+    (m, text, id) => doc.nodes[id] ? `<a href="#/n/${id}" rel="noopener">${text}</a>` : m);
   // [text](url) → external link
   out = out.replace(/\[([^[\]\n]+)\]\((https?:\/\/[^\s()]+|www\.[^\s()]+|mailto:[^\s()]+)\)/g, (m, text, url) => {
     if (/^www\./i.test(url)) url = 'https://' + url;

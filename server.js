@@ -748,12 +748,41 @@ function dailyTemplateInDoc(doc, exclude) {
     || (a < b ? -1 : a > b ? 1 : 0));
   return cands[0] || null;
 }
+// Template variables (<%DATE%>, <%DATE:+1%>, <%TIME%>, <%INPUT:…%>, <%CURSOR%>) — the same as
+// expandTemplateVars in app2.js. Nobody can be asked here, so <%INPUT%> and <%CURSOR%> vanish;
+// another date links to its day only if that day exists, else plain text (creating it — or a
+// <time> pill, which the web client upgrades to a link — would seed it in turn, day after day).
+const TPL_VAR_RE = /(?:<|&lt;)%\s*(DATE|TIME|CURSOR|INPUT)\s*(?::\s*((?:(?!%(?:>|&gt;)).)*?))?\s*%(?:>|&gt;)/gi;
+function expandTemplateVarsServer(doc, html, baseIso) {
+  const now = new Date();
+  return String(html || '').replace(TPL_VAR_RE, (_, kind, arg) => {
+    const k = kind.toUpperCase();
+    if (k === 'TIME') return `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+    if (k !== 'DATE') return '';
+    const a = (arg || '').trim().toLowerCase();
+    const shift = a === 'tomorrow' ? 1 : a === 'yesterday' ? -1 : /^[+-]\d+$/.test(a) ? parseInt(a, 10) : 0;
+    const d = new Date(baseIso + 'T12:00:00'); d.setDate(d.getDate() + shift);
+    const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const day = Object.keys(doc.nodes).find(id => doc.nodes[id].cal === 'day' && doc.nodes[id].cd === iso);
+    const label = roamDateLabel(iso).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    return day ? `<a href="#/n/${day}" rel="noopener">${label}</a>` : label;
+  });
+}
 function applyDailyTemplateInDoc(doc, dayId) {
   const tpl = dailyTemplateInDoc(doc, dayId);
   if (!tpl) return;
+  const first = doc.nodes[dayId].children.length;
   for (const c of (doc.nodes[tpl].children || [])) {
     doc.nodes[dayId].children.push(cloneSubtreeInDoc(doc, c));
   }
+  const base = doc.nodes[dayId].cd || todayIso();
+  const walk = id => {
+    const n = doc.nodes[id];
+    TPL_VAR_RE.lastIndex = 0;
+    if (n.text && TPL_VAR_RE.test(n.text)) n.text = expandTemplateVarsServer(doc, n.text, base);
+    for (const c of n.children || []) walk(c);
+  };
+  for (const c of doc.nodes[dayId].children.slice(first)) walk(c);
 }
 
 // normalize an incoming files array (from the share sheet) to the stored node.files shape,

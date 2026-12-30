@@ -564,6 +564,8 @@ const QUERY_OPS = [
   { label: '{view:table}', insert: '{view:table}', match: 'view:table' },
   { label: '{view:board}', insert: '{view:board}', match: 'view:board' },
   { label: '{view:calendar}', insert: '{view:calendar}', match: 'view:calendar' },
+  { label: '{group: … }  — board columns by attribute', insert: '{group:}', back: 1, match: 'group' },
+  { label: '{cols: … }  — table attribute columns', insert: '{cols:}', back: 1, match: 'cols' },
 ];
 
 function pickQueryOp(op) {
@@ -1459,6 +1461,64 @@ window.showComments = function showComments(anchor, id) {
 
 /* ---------------- H. templates ---------------- */
 
+// Template variables, the common SmartBlocks few: <%DATE%> (a link to the day; <%DATE:+1%>,
+// <%DATE:tomorrow%> …), <%TIME%> (HH:mm), <%INPUT:Question%> (asked when inserting) and
+// <%CURSOR%> (where the caret lands). Stored text is sanitized HTML, so the brackets may be
+// escaped. The server expands daily templates the same way (server.js expandTemplateVarsServer).
+const TPL_VAR_RE = /(?:<|&lt;)%\s*(DATE|TIME|CURSOR|INPUT)\s*(?::\s*((?:(?!%(?:>|&gt;)).)*?))?\s*%(?:>|&gt;)/gi;
+const CURSOR_MARK = '\u2063';
+window.hasTemplateVars = html => { TPL_VAR_RE.lastIndex = 0; return TPL_VAR_RE.test(html || ''); };
+function templateDateIso(baseIso, arg) {
+  const a = (arg || '').trim().toLowerCase();
+  const d = new Date(baseIso + 'T12:00:00');
+  const shift = a === 'tomorrow' ? 1 : a === 'yesterday' ? -1 : /^[+-]\d+$/.test(a) ? parseInt(a, 10) : 0;
+  d.setDate(d.getDate() + shift);
+  return isoOf(d);
+}
+// expand one text; `ask(label)` answers <%INPUT%> (null → empty). Returns { html, cursor }.
+// `seeding`: a day is being created from the daily template — another date then links only to an
+// existing day, else it stays plain text: creating that day would seed it in turn, day after day,
+// and a <time> pill would do the same on the next load (migrateDatePills turns it into a link).
+function expandTemplateVars(html, baseIso, ask, seeding = false) {
+  const now = new Date();
+  let out = String(html || '').replace(TPL_VAR_RE, (_, kind, arg) => {
+    switch (kind.toUpperCase()) {
+      case 'DATE': {
+        const iso = templateDateIso(baseIso, arg);
+        if (!seeding || iso === baseIso || findDay(iso)) return window.dayLinkHtml(iso);
+        return escHtml(window.roamDateLabel(iso));
+      }
+      case 'TIME': return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      case 'INPUT': return escHtml(ask ? ask((arg || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim() || 'Input') || '' : '');
+      default: return CURSOR_MARK;
+    }
+  });
+  let cursor = null;
+  if (out.includes(CURSOR_MARK)) {
+    cursor = plainOf(out).indexOf(CURSOR_MARK);
+    out = out.split(CURSOR_MARK).join('');
+  }
+  return { html: out, cursor };
+}
+// expand every text in a freshly cloned subtree; returns where <%CURSOR%> was ({ id, offset }) or null
+function expandTemplateTree(rootId, baseIso, ask, { includeRoot = true, seeding = false } = {}) {
+  let cursor = null;
+  const answers = new Map(); // one question, one answer — even when it appears twice
+  const askOnce = ask && (label => { if (!answers.has(label)) answers.set(label, ask(label)); return answers.get(label); });
+  const walk = (id, self) => {
+    const n = N(id);
+    if (self && n && window.hasTemplateVars(n.text)) {
+      const r = expandTemplateVars(n.text, baseIso, askOnce, seeding);
+      n.text = sanitizeHtml(r.html);
+      if (r.cursor != null && !cursor) cursor = { id, offset: r.cursor };
+    }
+    for (const c of kidsOf(id)) walk(c, true);
+  };
+  walk(rootId, includeRoot);
+  return cursor;
+}
+window.expandTemplateTree = expandTemplateTree;
+
 function getTemplates() {
   const out = [];
   for (const id of Object.keys(doc.nodes)) {
@@ -1487,6 +1547,7 @@ function insertTemplate(tplId, ctx) {
   snapshot();
   const copy = cloneSubtree(tplId);
   N(copy).text = sanitizeHtml(N(copy).text.replace(/#template/g, '').trim());
+  const cursor = expandTemplateTree(copy, todayStr(), label => prompt(label));
   if (ctx.field === 'title') {
     insertAt(state.zoom, 0, copy);
   } else {
@@ -1501,7 +1562,8 @@ function insertTemplate(tplId, ctx) {
     }
   }
   renderPage();
-  focusItem(copy, 'text', 'end');
+  if (cursor) focusItem(cursor.id, 'text', cursor.offset);
+  else focusItem(copy, 'text', 'end');
   markDirty();
 }
 
@@ -1661,7 +1723,11 @@ function applyDailyTemplate(day) {
   const tpl = window.dailyTemplateId(day);
   if (!tpl) return;
   for (const c of kidsOf(tpl)) insertAt(day, kidsOf(day).length, cloneSubtree(c));
+  // variables resolve against the day (not today): <%DATE:+1%> on a future day is the day after.
+  // Nobody is asked for <%INPUT%> on a day that opens by itself; <%CURSOR%> is used by gotoDate.
+  pendingDayCursor = expandTemplateTree(day, N(day).cd || todayStr(), null, { includeRoot: false, seeding: true });
 }
+let pendingDayCursor = null;
 function findDay(iso) {
   const root = calRoot(false); if (!root) return null;
   const [y, m] = iso.split('-').map(Number);
@@ -1680,9 +1746,12 @@ function gotoDate(iso) {
   if (!doc.nodes[ROOT]) { showToast("The calendar isn't available in a shared view"); return; }
   commitActiveText();
   snapshot();
+  pendingDayCursor = null;
   const day = ensureDay(iso);
   markDirty();
   zoomTo(day);
+  const cur = pendingDayCursor; pendingDayCursor = null;
+  if (cur && doc.nodes[cur.id]) setTimeout(() => focusItem(cur.id, 'text', cur.offset), 0);
 }
 const gotoToday = () => gotoDate(todayStr());
 

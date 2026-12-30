@@ -16,12 +16,24 @@ const cookieFrom = sc => { const m = (sc || '').match(/rz_session=([^;]+)/); ret
 
   // A day page holds a todo and a bullet linking to "Projekt X"; a Queries page holds the query blocks.
   const doc = { root: 'root', nodes: {
-    root: { id: 'root', text: '', children: ['projekt', 'day', 'queries'] },
+    root: { id: 'root', text: '', children: ['projekt', 'day', 'queries', 'tasks', 'erledigt', 'ptag'] },
+    ptag: { id: 'ptag', text: 'Projekt', children: [] },
+    tasks: { id: 'tasks', text: 'Aufgaben', children: ['a1', 'a2', 'a3'] },
+    a1: { id: 'a1', text: 'Dach reparieren #Projekt', children: ['a1s', 'a1d'] },
+    a1s: { id: 'a1s', text: 'Status:: offen', children: [] },
+    a1d: { id: 'a1d', text: 'Due:: Freitag', children: [] },
+    a2: { id: 'a2', text: 'Keller streichen #Projekt', children: ['a2s'] },
+    a2s: { id: 'a2s', text: 'Status:: <a href="#/n/erledigt">erledigt</a>', children: [] },
+    a3: { id: 'a3', text: 'Garten planen #Projekt', children: [] },
+    erledigt: { id: 'erledigt', text: 'erledigt', children: [] },
     projekt: { id: 'projekt', text: 'Projekt X', children: [] },
     day: { id: 'day', cal: 'day', cd: '2026-07-20', text: 'July 20th, 2026', children: ['t1', 't2'] },
     t1: { id: 't1', text: 'buy milk', format: 'todo', children: [] },
     t2: { id: 't2', text: 'call Anna about <a href="#/n/projekt">Projekt X</a>', children: [] },
-    queries: { id: 'queries', text: 'Queries', children: ['q1', 'q2', 'q3', 'q4', 'q5', 'qEmpty'] },
+    queries: { id: 'queries', text: 'Queries', children: ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'qEmpty'] },
+    q6: { id: 'q6', text: '{{query: #Projekt}} {view:table}', children: [] },
+    q7: { id: 'q7', text: '{{query: #Projekt}} {view:table} {cols:Due}', children: [] },
+    q8: { id: 'q8', text: '{{query: #Projekt}} {view:board} {group:Status}', children: [] },
     qEmpty: { id: 'qEmpty', text: '', children: [] },
     q1: { id: 'q1', text: '{{query: {is:todo}}}', children: [] },
     q2: { id: 'q2', text: '{{query: <a href="#/n/projekt">Projekt X</a>}}', children: [] },
@@ -31,7 +43,7 @@ const cookieFrom = sc => { const m = (sc || '').match(/rz_session=([^;]+)/); ret
   } };
   await fetch(`${base}/api/g/${gid}/doc`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: ck }, body: JSON.stringify({ doc }) });
 
-  const b = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
+  const b = await puppeteer.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
   const p = await b.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.setCookie({ name: 'rz_session', value: ck.split('=')[1], domain: 'localhost', path: '/' });
   await p.goto(base + '/#/n/queries', { waitUntil: 'domcontentloaded' }); await sleep(1500);
@@ -77,6 +89,28 @@ const cookieFrom = sc => { const m = (sc || '').match(/rz_session=([^;]+)/); ret
   ok(r5 && r5.calendar, '{view:calendar} renders a month grid');
   ok(r5 && r5.chip.includes('buy milk'), 'calendar places the dated result on its day');
   ok(r5 && /July 2026/.test(r5.text), 'calendar shows the result month');
+
+  // attribute columns and attribute boards
+  const grid = id => p.evaluate(sel => {
+    const el = document.querySelector(`.item[data-id="${sel}"] .query-block`);
+    if (!el) return null;
+    return {
+      heads: [...el.querySelectorAll('thead th')].map(t => t.textContent),
+      rows: [...el.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent)),
+      cols: [...el.querySelectorAll('.qb-col')].map(c => ({ head: c.querySelector('.qb-col-head').textContent, cards: [...c.querySelectorAll('.qb-card')].map(x => x.textContent) })),
+    };
+  }, id);
+  const r6 = await grid('q6');
+  ok(r6 && JSON.stringify(r6.heads) === JSON.stringify(['Text', 'Page', 'Date', 'Status', 'Due']), `Tabelle zeigt die Attribute der Treffer als Spalten, häufigste zuerst (${r6 && JSON.stringify(r6.heads)})`);
+  const dach = r6 && r6.rows.find(r => r[0].includes('Dach'));
+  ok(dach && dach[3] === 'offen' && dach[4] === 'Freitag', `… mit den Werten (${JSON.stringify(dach)})`);
+  const keller = r6 && r6.rows.find(r => r[0].includes('Keller'));
+  ok(keller && keller[3] === 'erledigt' && keller[4] === '', `… ein verlinkter Wert als Text, ein fehlender leer (${JSON.stringify(keller)})`);
+  const r7 = await grid('q7');
+  ok(r7 && JSON.stringify(r7.heads) === JSON.stringify(['Text', 'Page', 'Date', 'Due']), `{cols:Due} wählt die Spalten aus (${r7 && JSON.stringify(r7.heads)})`);
+  const r8 = await grid('q8');
+  ok(r8 && JSON.stringify(r8.cols.map(c => c.head)) === JSON.stringify(['offen (1)', 'erledigt (1)', 'No Status (1)']), `{group:Status} bildet Spalten nach Wert, Treffer ohne Attribut zuletzt (${r8 && JSON.stringify(r8.cols.map(c => c.head))})`);
+  ok(r8 && r8.cols[2] && r8.cols[2].cards[0].includes('Garten'), '… in der letzten Spalte steht der Treffer ohne Status');
 
   // visual builder: open it, tick "is a to-do", insert, and confirm a working query block appears
   await p.evaluate(() => window.showQueryBuilder());

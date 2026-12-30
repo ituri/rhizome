@@ -176,16 +176,46 @@ window.makePageAnchor = function makePageAnchor(pageId, label, sigil) {
 
 // true when node `id` (a top-level page or a day page) now carries a title that
 // already belongs to another page — used to block a colliding rename
-window.pageTitleCollides = function pageTitleCollides(id) {
+window.pageTitleCollides = function pageTitleCollides(id) { return !!window.pageCollisionTarget(id); };
+// the other page (or day page) that already carries node `id`'s title, else null
+window.pageCollisionTarget = function pageCollisionTarget(id) {
   const n = N(id);
-  if (!n) return false;
+  if (!n) return null;
   const isPage = kidsOf(ROOT).includes(id) || n.cal === 'day';
-  if (!isPage) return false;
+  if (!isPage) return null;
   const title = plainOf(n.text).trim().toLowerCase();
-  if (!title) return false;
+  if (!title) return null;
   const iso = parseRoamDate(title);
-  if (iso) { const day = findDay(iso); return !!day && day !== id; } // a date belongs to its day page
-  return pagesOf().some(p => p !== id && plainOf(N(p).text).trim().toLowerCase() === title);
+  if (iso) { const day = findDay(iso); return day && day !== id ? day : null; } // a date belongs to its day page
+  return pagesOf().find(p => p !== id && plainOf(N(p).text).trim().toLowerCase() === title) || null;
+};
+
+// Roam-style merge: renaming a page onto an existing title folds it into that page — its bullets
+// move to the end of the target, its note is kept, every link and mirror that pointed at it now
+// points at the target, and the emptied page goes away. Call inside a snapshot().
+window.mergePageInto = function mergePageInto(from, into) {
+  const src = N(from), dst = N(into);
+  if (!src || !dst || from === into) return false;
+  recOld(from); recOld(into);
+  for (const c of [...kidsOf(from)]) moveNode(c, into, kidsOf(into).length);
+  if (src.note && src.note.trim()) dst.note = dst.note && dst.note.trim() ? dst.note + '\n\n' + src.note : src.note;
+  // match the closing quote so "#/n/abc" never clobbers "#/n/abcdef"
+  const hrefFrom = `#/n/${from}"`, hrefTo = `#/n/${into}"`;
+  const refFrom = `data-ref="${from}"`, refTo = `data-ref="${into}"`;
+  for (const k of Object.keys(doc.nodes)) {
+    const n = doc.nodes[k];
+    const t = n.text || '';
+    if (t.includes(hrefFrom) || t.includes(refFrom)) {
+      recOld(k);
+      n.text = t.split(hrefFrom).join(hrefTo).split(refFrom).join(refTo);
+      touch(k);
+    }
+    if (n.mirror === from) { recOld(k); n.mirror = into; touch(k); }
+  }
+  touch(into);
+  detach(from);
+  delete doc.nodes[from];
+  return true;
 };
 window.getOrCreatePage = getOrCreatePage;
 
@@ -1195,12 +1225,19 @@ window.buildRoamCalendar = function buildRoamCalendar(onPick, onEscape) {
     const journalDays = new Set();
     if (typeof doc !== 'undefined' && doc?.nodes) {
       const tplCounts = new Map();
+      const tplPatterns = []; // template lines with <%DATE%>/<%TIME%>… match their expansion
       const tpl = window.dailyTemplateId();   // same deterministic pick the seeding uses
       if (tpl) {
         const walkTpl = id => {
           for (const c of kidsOf(id)) {
-            const t = plainOf(N(c)?.text || '').trim();
-            if (t) tplCounts.set(t, (tplCounts.get(t) || 0) + 1);
+            const html = N(c)?.text || '';
+            if (window.hasTemplateVars(html)) {
+              const parts = plainOf(html).trim().split(/<%[^%]*%>/);
+              tplPatterns.push(new RegExp('^' + parts.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 's'));
+            } else {
+              const t = plainOf(html).trim();
+              if (t) tplCounts.set(t, (tplCounts.get(t) || 0) + 1);
+            }
             walkTpl(c);
           }
         };
@@ -1216,7 +1253,7 @@ window.buildRoamCalendar = function buildRoamCalendar(onPick, onEscape) {
             if (t) {
               const n = (seen.get(t) || 0) + 1;
               seen.set(t, n);
-              if (n > (tplCounts.get(t) || 0)) { found = true; return; }
+              if (n > (tplCounts.get(t) || 0) && !tplPatterns.some(re => re.test(t))) { found = true; return; }
             }
             walk(c);
           }
@@ -1563,7 +1600,7 @@ window.parseLiveQuery = function parseLiveQuery(raw) {
   const qm = (raw || '').match(/\{\{query:([\s\S]*)\}\}/);
   if (!qm) return null;
   // {view:…}{group:…}{sort:…} are rendering hints, not match clauses — pull them out before parsing.
-  const body = qm[1].replace(/\{(?:view|group|sort)\s*:[^}]*\}/gi, ' ');
+  const body = qm[1].replace(/\{(?:view|group|sort|cols)\s*:[^}]*\}/gi, ' ');
   const tokens = [];
   const FIELD = 'is|has|text|highlight|attr|changed|created|in|on|link|namespace|date-before|date-after|day-of-week|date';
   const re = new RegExp(
@@ -1695,10 +1732,38 @@ function resultPage(id) {
 }
 
 // ---- result views ----
-function buildQueryTable(ids) {
+// a rendering hint's value, e.g. {group:Status} → "Status" (they live outside the query body)
+function queryHint(text, name) {
+  const m = plainOf(text || '').match(new RegExp('\\{' + name + '\\s*:\\s*([^}]*)\\}', 'i'));
+  return m ? m[1].trim() : '';
+}
+// a result's attribute value as plain text ('' when the block has none)
+function resultAttr(id, key) {
+  const e = window.attrsOf(contentIdOf(id)).get(key.toLowerCase());
+  return e ? plainOf(e.value).trim() : '';
+}
+// the attribute columns of a table: {cols:A, B} as written, else the keys the results carry —
+// most common first, then alphabetical, at most five (a query over tasks shows Status, Due …)
+function queryColumns(text, ids) {
+  const want = queryHint(text, 'cols');
+  if (want) return want.split(',').map(c => c.trim()).filter(Boolean);
+  const count = new Map();
+  for (const id of ids) {
+    for (const [k, e] of window.attrsOf(contentIdOf(id))) {
+      const c = count.get(k) || { key: e.key, n: 0 };
+      c.n++; count.set(k, c);
+    }
+  }
+  return [...count.values()].sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).slice(0, 5).map(c => c.key);
+}
+
+function buildQueryTable(ids, text) {
+  const cols = queryColumns(text, ids);
   const table = document.createElement('table');
   table.className = 'query-table';
-  table.innerHTML = '<thead><tr><th>Text</th><th>Page</th><th>Date</th></tr></thead>';
+  const head = document.createElement('tr');
+  for (const h of ['Text', 'Page', 'Date', ...cols]) { const th = document.createElement('th'); th.textContent = h; head.append(th); }
+  const thead = document.createElement('thead'); thead.append(head); table.append(thead);
   const tb = document.createElement('tbody');
   for (const id of ids) {
     const tr = document.createElement('tr');
@@ -1713,24 +1778,43 @@ function buildQueryTable(ids) {
     const tdDate = document.createElement('td');
     tdDate.className = 'qt-date'; tdDate.textContent = blockDate(id) || '';
     tr.append(tdText, tdPage, tdDate);
+    for (const c of cols) {
+      const td = document.createElement('td');
+      td.className = 'qt-attr'; td.textContent = resultAttr(id, c);
+      tr.append(td);
+    }
     tb.append(tr);
   }
   table.append(tb);
   return table;
 }
 
-function buildQueryBoard(ids) {
-  const cols = new Map(); // pageId → { title, ids[] }
+// columns by source page, or with {group:Attr} by that attribute's value (first appearance
+// order; results without it collect in a last "No Attr" column)
+function buildQueryBoard(ids, text) {
+  const by = queryHint(text, 'group');
+  const cols = new Map(); // key → { title, href, ids[] }
+  const none = { title: 'No ' + by, href: null, ids: [] };
   for (const id of ids) {
-    const pg = resultPage(id);
-    const col = cols.get(pg.id) || { title: pg.title, ids: [] };
-    col.ids.push(id); cols.set(pg.id, col);
+    let key, title, href = null;
+    if (by) {
+      const v = resultAttr(id, by);
+      if (!v) { none.ids.push(id); continue; }
+      key = 'v:' + v.toLowerCase(); title = v;
+      const pid = findPageByTitle(v); if (pid) href = '#/n/' + pid;
+    } else {
+      const pg = resultPage(id); key = pg.id; title = pg.title; href = '#/n/' + pg.id;
+    }
+    const col = cols.get(key) || { title, href, ids: [] };
+    col.ids.push(id); cols.set(key, col);
   }
+  if (none.ids.length) cols.set('\u0000none', none);
   const board = document.createElement('div');
   board.className = 'query-board';
-  for (const [pid, col] of cols) {
+  for (const col of cols.values()) {
     const c = document.createElement('div'); c.className = 'qb-col';
-    const h = document.createElement('a'); h.className = 'qb-col-head'; h.href = '#/n/' + pid;
+    const h = document.createElement(col.href ? 'a' : 'div'); h.className = 'qb-col-head';
+    if (col.href) h.href = col.href;
     h.textContent = `${col.title} (${col.ids.length})`;
     c.append(h);
     for (const id of col.ids) {
@@ -1804,8 +1888,8 @@ window.buildQueryResults = function buildQueryResults(n) {
     box.append(none);
     return box;
   }
-  if (view === 'table') box.append(buildQueryTable(ids));
-  else if (view === 'board') box.append(buildQueryBoard(ids));
+  if (view === 'table') box.append(buildQueryTable(ids, n.text));
+  else if (view === 'board') box.append(buildQueryBoard(ids, n.text));
   else if (view === 'calendar') box.append(buildQueryCalendar(ids));
   else {
     const built = buildRefGroups(null, ids.map(id => ({ id, html: N(contentIdOf(id)).text })));

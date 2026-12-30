@@ -2222,6 +2222,12 @@ time[datetime].today { color: oklch(0.5 0.14 150); background: oklch(0.55 0.14 1
 
 /* ---------------- comments ---------------- */
 
+.ref-count {
+  align-self: flex-start; flex: none; margin: 3px 0 0 6px; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600;
+  line-height: 18px; text-align: center; text-decoration: none; font-variant-numeric: tabular-nums;
+}
+.ref-count:hover { background: color-mix(in oklab, var(--accent) 22%, transparent); }
 .comment-chip {
   display: inline-flex;
   align-items: center;

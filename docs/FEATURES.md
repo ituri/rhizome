@@ -70,7 +70,7 @@ Status as of 2026-07-13. ✅ implemented (covered by the e2e suites in [`tests/`
 | | Starred-page switcher (`Ctrl+;`) | ❌ | Covered by sidebar + `Ctrl+K` |
 | | Mirrors (`Alt+Shift+M`, Mirror to…, Mirror to Today / Date…) | ✅ | Full interactive instances (Workflowy semantics): edit from any instance, all wear the diamond bullet, deleting the original promotes a mirror |
 | | Move to… node picker; Move to Today / Tomorrow / Next Week / Date… | ✅ | Date stamps |
-| | Templates (save subtree, insert via `/` or item menu) | ✅ | |
+| | Templates (save subtree, insert via `/` or item menu) | ✅ | Variables `<%DATE%>` (`:+1`, `:tomorrow` …), `<%TIME%>`, `<%INPUT:…%>`, `<%CURSOR%>` — also in the `#daily-template` |
 | | Per-item export (text / Markdown / OPML / JSON) | ✅ | Subtree scope; doc-wide export also available |
 | | Count items in a subtree | ✅ | |
 | | Expand / collapse a whole subtree | ✅ | |

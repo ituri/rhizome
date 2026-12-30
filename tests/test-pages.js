@@ -357,7 +357,7 @@ const assert = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m); if (!c) f
     pagesOf().filter(p => plainOf(N(p).text).trim().toLowerCase() === 'frisch angelegt').length);
   assert(dupCount === 1, `typed [[Existing]] reuses the page (count ${dupCount})`);
 
-  /* ---- 23. renaming a page onto an existing title is blocked ---- */
+  /* ---- 23. renaming a page onto an existing title asks to merge; declining reverts it ---- */
   await page.evaluate(() => {
     snapshot();
     window.__alpha = getOrCreatePage('AlphaSeite');
@@ -375,13 +375,16 @@ const assert = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m); if (!c) f
   });
   await page.keyboard.type('AlphaSeite');
   await sleep(200);
+  let mergeAsked = '';
+  page.once('dialog', d => { mergeAsked = d.message(); d.dismiss(); });
   await page.evaluate(() => document.querySelector('#zoom-title').blur());
   await sleep(450);
+  assert(/Merge this page/.test(mergeAsked), `the colliding rename offers a merge ("${mergeAsked.split('\n')[0]}")`);
   const rename = await page.evaluate(() => ({
     betaTitle: plainOf(N(window.__beta).text).trim(),
     alphaCount: pagesOf().filter(p => plainOf(N(p).text).trim() === 'AlphaSeite').length,
   }));
-  assert(rename.betaTitle === 'BetaSeite', `colliding rename reverted (title is now "${rename.betaTitle}")`);
+  assert(rename.betaTitle === 'BetaSeite', `declined merge: rename reverted (title is now "${rename.betaTitle}")`);
   assert(rename.alphaCount === 1, `no duplicate title was created (${rename.alphaCount} AlphaSeite)`);
 
   /* ---- 24. a unique rename still goes through ---- */
