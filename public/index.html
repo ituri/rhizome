@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Rhizome">
 <link rel="stylesheet" href="/fonts/fonts.css?v=2">
-<link rel="stylesheet" href="/style.css?v=151">
+<link rel="stylesheet" href="/style.css?v=152">
 </head>
 <body>
 
@@ -230,6 +230,10 @@
     <input type="text" id="login-code" placeholder="6-digit code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" hidden>
     <input type="text" id="login-invite" placeholder="Invite code" autocomplete="off" hidden>
     <button type="submit" id="login-submit">Sign in</button>
+    <div class="login-sso" id="login-sso" hidden>
+      <div class="login-or"><span>or</span></div>
+      <a class="login-sso-btn" id="login-sso-btn" href="/api/oidc/login">Sign in with SSO</a>
+    </div>
     <p class="login-error" id="login-error" hidden></p>
     <p class="login-toggle"><span id="login-toggle-text">No account yet?</span> <a href="#" id="login-toggle">Register</a></p>
   </form>
@@ -252,8 +256,8 @@
 <input type="file" id="attach-file" hidden>
 
 <script src="/icons.js?v=87"></script>
-<script src="/app.js?v=148"></script>
-<script src="/app2.js?v=129"></script>
+<script src="/app.js?v=149"></script>
+<script src="/app2.js?v=130"></script>
 <script src="/pages.js?v=122"></script>
 <script src="/graph.js?v=1"></script>
 <script src="/preview.js?v=99"></script>

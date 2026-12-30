@@ -5534,9 +5534,18 @@ async function ensureAuth() {
   }
   state.authRequired = me.authRequired;
   state.aiEnabled = !!me.ai;
+  state.oidc = me.oidc || null;
   applyAiModels(me);
   state.user = me.user || null;
   applySharedPrefs(me);
+  if (me.user) { // back from linking the account to the external sign-in (settings → Account)
+    const q = new URLSearchParams(location.search);
+    const n = (me.oidc && me.oidc.name) || 'SSO';
+    const msg = q.get('oidc') === 'linked' ? `Linked — you can now sign in with ${n}.`
+      : q.get('oidc_error') === 'taken' ? `That ${n} account is already linked to another Rhizome account.`
+      : q.get('oidc_error') ? `Linking ${n} failed. Try again.` : '';
+    if (msg) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => showToast(msg), 800); }
+  }
   if (!me.authRequired || me.user) { pickActiveGraph(me); return; } // open instance, or already logged in
 
   const screen = $('#login-screen');
@@ -5557,6 +5566,24 @@ async function ensureAuth() {
     err.hidden = true;
   };
   setMode('login');
+  // external sign-in (Pocket ID & co.), offered next to the password when the server has it
+  if (me.oidc) {
+    $('#login-sso').hidden = false;
+    $('#login-sso-btn').textContent = 'Sign in with ' + me.oidc.name;
+  }
+  const oidcErr = new URLSearchParams(location.search).get('oidc_error');
+  if (oidcErr) {
+    const n = (me.oidc && me.oidc.name) || 'SSO';
+    err.textContent = {
+      unlinked: `This ${n} account isn't linked to a Rhizome account yet. Sign in with your password, then link it under Settings → Account.`,
+      expired: 'The sign-in took too long or was started elsewhere. Try again.',
+      denied: 'The sign-in was cancelled.',
+      locked: 'This account is locked — try again later or ask an admin.',
+      signin: 'Sign in first, then link your account.',
+    }[oidcErr] || `Sign-in with ${n} failed. Try again or use your password.`;
+    err.hidden = false;
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
   $('#login-username').focus();
   $('#login-toggle').addEventListener('click', e => { e.preventDefault(); setMode(mode === 'login' ? 'register' : 'login'); });
 

@@ -3245,6 +3245,24 @@ function showSettings(initialTab) {
       who.innerHTML = 'Signed in as <b>' + escHtml(state.user.username) + '</b>';
       g.append(who);
       action(g, 'Change password…', () => pushSub('Change password', host => renderChangePassword(host, () => showTab(currentTab))));
+      // external sign-in: link this account to the provider account (or undo it)
+      if (state.oidc) {
+        const n = state.oidc.name;
+        const st = document.createElement('div');
+        st.className = 'set-hint';
+        st.textContent = state.oidc.linked ? `Sign-in with ${n}: linked` : `Sign-in with ${n}: not linked`;
+        g.append(st);
+        if (state.oidc.linked) {
+          action(g, `Unlink ${n}`, async () => {
+            if (!confirm(`Stop signing in with ${n}? Your password keeps working.`)) return;
+            const r = await fetch('/api/oidc/link', { method: 'DELETE' });
+            if (r.ok) { state.oidc.linked = false; showToast(n + ' unlinked'); showTab(currentTab); }
+            else showToast('Could not unlink');
+          });
+        } else {
+          action(g, `Link ${n}…`, () => { location.href = '/api/oidc/link'; });
+        }
+      }
       action(g, 'API keys…', () => pushSub('API keys', renderApiKeys));
       action(g, 'Statistics…', () => pushSub('Statistics', renderStats));
       g = group('This device');

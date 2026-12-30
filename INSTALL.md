@@ -77,6 +77,7 @@ essentials for an internet-facing instance:
 | `RHIZOME_ADMIN_PASSWORD` | Bootstraps the admin account and requires login. **Set this if exposed.** |
 | `RHIZOME_INVITE_CODE` | Required for self-registration. |
 | `RHIZOME_ENCRYPTION_KEY` | Encrypts backups and uploaded files at rest. |
+| `RHIZOME_OIDC_ISSUER`, `…_CLIENT_ID`, `…_CLIENT_SECRET`, `…_NAME` | Optional single sign-on (e.g. Pocket ID) next to the password; register the callback `https://<host>/api/oidc/callback` at the provider. |
 | `DATA_DIR` | Where the outline, accounts, attachments and backups live (default `./data`). |
 
 Two variables are specific to the update check (both optional):

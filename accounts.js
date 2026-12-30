@@ -66,6 +66,15 @@ CREATE TABLE IF NOT EXISTS login_events (
   ts       INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS login_events_ts ON login_events(ts);
+CREATE TABLE IF NOT EXISTS identities (
+  provider TEXT NOT NULL,
+  subject  TEXT NOT NULL,
+  user_id  TEXT NOT NULL REFERENCES users(id),
+  label    TEXT,
+  created  INTEGER NOT NULL,
+  PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS identities_user ON identities(user_id);
 `;
 
 const now = () => Date.now();
@@ -117,6 +126,7 @@ class Accounts {
   setUsername(userId, username) { this.db.prepare('UPDATE users SET username = ? WHERE id = ?').run(String(username).trim(), userId); }
   setEmail(userId, email) { this.db.prepare('UPDATE users SET email = ? WHERE id = ?').run(email ? String(email).trim() : null, userId); }
   deleteUser(userId) {
+    this.db.prepare('DELETE FROM identities WHERE user_id = ?').run(userId);
     this.db.prepare('DELETE FROM api_keys WHERE user_id = ?').run(userId);
     this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     this.db.prepare('DELETE FROM memberships WHERE user_id = ?').run(userId);
@@ -205,6 +215,21 @@ class Accounts {
     const { hash, salt } = hashPassword(password);
     this.db.prepare('UPDATE users SET pass_hash=?, pass_salt=? WHERE id=?').run(hash, salt, userId);
   }
+
+  /* ---------------- external sign-in (OIDC identities: issuer + sub → user) ---------------- */
+
+  userByIdentity(provider, subject) {
+    const r = this.db.prepare('SELECT user_id FROM identities WHERE provider = ? AND subject = ?').get(provider, String(subject));
+    return r ? this.userById(r.user_id) || null : null;
+  }
+  // one identity per provider and user: linking again replaces the previous one
+  linkIdentity(userId, provider, subject, label) {
+    this.db.prepare('DELETE FROM identities WHERE user_id = ? AND provider = ?').run(userId, provider);
+    this.db.prepare('INSERT OR REPLACE INTO identities(provider,subject,user_id,label,created) VALUES(?,?,?,?,?)')
+      .run(provider, String(subject), userId, label ? String(label).slice(0, 80) : null, now());
+  }
+  unlinkIdentity(userId, provider) { this.db.prepare('DELETE FROM identities WHERE user_id = ? AND provider = ?').run(userId, provider); }
+  identitiesOf(userId) { return this.db.prepare('SELECT provider, subject, label, created FROM identities WHERE user_id = ?').all(userId); }
 
   /* ---------------- sessions ---------------- */
 

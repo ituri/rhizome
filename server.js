@@ -81,6 +81,11 @@ const GEOCODER_URL = process.env.RHIZOME_GEOCODER_URL || 'https://nominatim.open
 const geocodeCache = new Map(); // "lat,lon" → address, so a coordinate is only looked up once
 // multi-user: registration invite gate + first-run admin account
 const INVITE_CODE = process.env.RHIZOME_INVITE_CODE || '';
+// optional sign-in through an OpenID Connect provider (e.g. Pocket ID), next to the password
+const OIDC_ISSUER = process.env.RHIZOME_OIDC_ISSUER || '';
+const OIDC_CLIENT_ID = process.env.RHIZOME_OIDC_CLIENT_ID || '';
+const OIDC_CLIENT_SECRET = process.env.RHIZOME_OIDC_CLIENT_SECRET || '';
+const OIDC_NAME = process.env.RHIZOME_OIDC_NAME || 'SSO';
 const ADMIN_USER = process.env.RHIZOME_ADMIN_USER || 'phil';
 const ADMIN_PASSWORD = process.env.RHIZOME_ADMIN_PASSWORD || PASSWORD || '';
 const SESSION_MAX_AGE = 90 * 24 * 60 * 60 * 1000;
@@ -192,6 +197,8 @@ fs.mkdirSync(FILES_DIR, { recursive: true });
 const accounts = new Accounts(path.join(DATA_DIR, 'accounts.db'));
 const { createOAuth } = require('./oauth');
 const oauth = createOAuth({ accounts, dataDir: DATA_DIR });   // OAuth for MCP clients (claude.ai)
+const { createOidc } = require('./oidc');
+const oidc = createOidc({ issuer: OIDC_ISSUER, clientId: OIDC_CLIENT_ID, clientSecret: OIDC_CLIENT_SECRET, name: OIDC_NAME, accounts }); // null when not configured
 // first run with an admin password configured bootstraps the admin account
 if (accounts.userCount() === 0 && ADMIN_PASSWORD) {
   const u = accounts.createUser(ADMIN_USER, ADMIN_PASSWORD, true);
@@ -2309,6 +2316,18 @@ const server = http.createServer(async (req, res) => {
     /* ---- OAuth for MCP clients: discovery metadata, DCR, consent, token (oauth.js) ---- */
     if (await oauth.handle(req, res, url, { send, currentUser, rateLimited: apiRateLimited })) return;
 
+    /* ---- external sign-in (OIDC, e.g. Pocket ID): login, link, callback, app hand-off (oidc.js) ---- */
+    if (oidc && url.startsWith('/api/oidc/')) {
+      const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+      const handled = await oidc.handle(req, res, url, {
+        send, currentUser, readJson, ip,
+        origin: `${proto}://${req.headers.host || 'localhost'}`,
+        secure: isHttps(req),
+        signIn: user => { accounts.unlockUser(user.id); accounts.setLastLogin(user.id); return sessionCookie(accounts.newSession(user.id), isHttps(req)); },
+      });
+      if (handled) return;
+    }
+
     /* ---- MCP server (JSON-RPC over HTTP): a key/agent-token client reads + edits its graph.
        The key may ride in the path (/mcp/rzk_…) for clients that can't set headers and may
        mangle query strings (claude.ai custom connectors) — rewritten to ?token= here. ---- */
@@ -2355,6 +2374,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, {
           required: accounts.userCount() > 0,
           totp: !!TOTP_SECRET,
+          oidc: oidc ? { name: oidc.name } : null,   // offer "Sign in with …" next to the password
           ok: isAuthed(req),
           ai: AI_ENABLED,
           aiModels: AI_ENABLED ? AI_MODELS : [],
@@ -2369,6 +2389,7 @@ const server = http.createServer(async (req, res) => {
           prefs: u ? accounts.getUserPrefs(u.id) : {}, // cross-device preferences
           authRequired: accounts.userCount() > 0,
           inviteRequired: !!currentInviteCode(),
+          oidc: oidc ? { name: oidc.name, linked: !!u && oidc.isLinked(u.id) } : null,
           ai: AI_ENABLED,
           aiModels: AI_ENABLED ? AI_MODELS : [],
           // a client can only hide its meaning-search UI if it knows there is no embedder;

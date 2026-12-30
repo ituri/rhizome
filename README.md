@@ -94,6 +94,9 @@ Rhizome runs with zero configuration. When you want more, everything is an envir
 | `RHIZOME_ADMIN_PASSWORD` | *(unset)* | If set, creates the admin account on first run and requires login |
 | `RHIZOME_INVITE_CODE` | *(unset)* | If set, self-registration requires this invite code |
 | `RHIZOME_TOTP_SECRET` | *(unset)* | If set (base32), login also requires a 6-digit TOTP code. Generate with `node server.js --gen-totp` |
+| `RHIZOME_OIDC_ISSUER` | *(unset)* | Adds “Sign in with …” through an OpenID Connect provider (Pocket ID, Authentik, Keycloak …), next to the password. Callback: `https://<your host>/api/oidc/callback` |
+| `RHIZOME_OIDC_CLIENT_ID` / `RHIZOME_OIDC_CLIENT_SECRET` | *(unset)* | The client registered at that provider (confidential, PKCE is always used) |
+| `RHIZOME_OIDC_NAME` | `SSO` | Button label, e.g. `Pocket ID`. No accounts are created: each user links their provider account under Settings → Account |
 | `RHIZOME_AGENT_TOKEN` | *(unset)* | Enables the per-node REST API at `/api/v1` for scripts and AI agents (`Authorization: Bearer …` or `?token=…`) |
 | `ANTHROPIC_API_KEY` | *(unset)* | Enables the in-app ✨ Ask AI assistant |
 | `RHIZOME_AI_MODEL` | `claude-opus-4-8` | Claude model used by Ask AI |

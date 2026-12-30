@@ -25,6 +25,14 @@ update this file whenever an endpoint is added, changed or removed.
 | GET | `/api/me` | — | `{user:{id,username,isAdmin}|null, graphs:[{id,name,role}], authRequired, inviteRequired, ai}` |
 | POST | `/api/account/password` | `{current, next}` | 200 ok. 403 wrong current, 400 `next` < 6 chars. Session required. |
 | GET | `/api/auth` | — | legacy: `{required, totp, ok, ai}` |
+| GET | `/api/oidc/login` | `?app=<S256 challenge>` (iOS only) | 302 to the OIDC provider. Back at `/api/oidc/callback`: web → session cookie + 302 `/`; app → 302 `rhizome://oidc?code=…`. Errors: 302 `/?oidc_error=unlinked\|expired\|denied\|locked\|failed` (app: `rhizome://oidc?error=…`). |
+| POST | `/api/oidc/exchange` | `{code, verifier}` | iOS: trades the single-use code (2 min) plus the PKCE verifier for `{user}` + session cookie. 400 wrong/expired. |
+| GET | `/api/oidc/link` | — | Session required. 302 to the provider; back with `/?oidc=linked` (or `?oidc_error=taken`). |
+| DELETE | `/api/oidc/link` | — | Session required. Unlinks the provider account. |
+
+`/api/auth` and `/api/me` carry `oidc: {name, linked?}` (null when not configured). An OIDC
+identity (issuer + `sub`) only signs in to the Rhizome account it was linked to — no account is
+created on first sign-in. Password, TOTP and API keys keep working unchanged.
 
 Login is rate-limited per IP (8 failed attempts → 10 min lockout) **and** per account:
 after the admin-configured threshold of consecutive failures an account is locked and further
@@ -195,7 +203,7 @@ server doesn't offer ("Couldn't register with … sign-in service").
 `PORT`, `HOST`, `DATA_DIR`, `RHIZOME_ADMIN_USER` (default `phil`), `RHIZOME_ADMIN_PASSWORD`
 (bootstraps the admin on first run), `RHIZOME_INVITE_CODE` (registration gate),
 `RHIZOME_AGENT_TOKEN`, `RHIZOME_TOTP_SECRET`, `ANTHROPIC_API_KEY`,
-`RHIZOME_AI_MODEL`.
+`RHIZOME_AI_MODEL`, `RHIZOME_OIDC_ISSUER` / `_CLIENT_ID` / `_CLIENT_SECRET` / `_NAME` (single sign-on).
 
 **Encryption at rest** — set `RHIZOME_ENCRYPTION_KEY` to a passphrase to AES-256-GCM-encrypt
 the artifacts that leave the machine: **backups** and **uploaded files**. The live SQLite DB
