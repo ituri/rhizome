@@ -5309,7 +5309,7 @@ function saveSettings() {
 }
 
 // preferences shared across devices for the signed-in account (web ⇄ iOS)
-const SHARED_PREF_KEYS = ['captureTimestamp', 'captureParent', 'logTimestamp'];
+const SHARED_PREF_KEYS = ['captureTimestamp', 'captureParent', 'logTimestamp', 'showLogo'];
 
 // on load, the server's stored value wins for shared keys (so a change on iOS shows up here)
 // adopt the server's Ask AI model list and settle on a current model (persisted, validated)
@@ -5328,8 +5328,11 @@ function applySharedPrefs(me) {
   if (!me || !me.user || !me.prefs) return;
   for (const k of SHARED_PREF_KEYS) {
     if (Object.prototype.hasOwnProperty.call(me.prefs, k)) settings[k] = me.prefs[k];
+    // a key that became account-wide later (showLogo): the device that already set it seeds the account
+    else if (k === 'showLogo' && settings.showLogo === false) pushSharedPref(k);
   }
   saveSettings();
+  document.documentElement.classList.toggle('hide-logo', settings.showLogo === false);
 }
 
 // on change, mirror a shared key up to the server (best-effort; local save already happened)

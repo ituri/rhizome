@@ -3262,7 +3262,7 @@ function showSettings(initialTab) {
     choice(g, 'Expand arrows', [['Always', 'always'], ['On hover', 'hover']],
       () => settings.arrows === 'always' ? 'always' : 'hover', v => { settings.arrows = v; applyTheme(); });
     g = group('Display');
-    bool(g, 'Show rhizome logo', () => settings.showLogo !== false, v => { settings.showLogo = v; applyTheme(); });
+    bool(g, 'Show rhizome logo', () => settings.showLogo !== false, v => { settings.showLogo = v; applyTheme(); window.pushSharedPref('showLogo'); });
     bool(g, 'Show completed items', () => !!settings.showCompleted, v => { settings.showCompleted = v; renderPage(); });
     bool(g, 'Abbreviate namespaces', () => settings.nsAbbrev === true, v => { settings.nsAbbrev = v; applyTheme(); renderPage(); window.renderSidebar?.(); });
     bool(g, 'Smooth animations', () => settings.animations !== false, v => { settings.animations = v; applyTheme(); });
