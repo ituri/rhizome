@@ -30,7 +30,10 @@ const cookieFrom = sc => { const m = (sc || '').match(/rz_session=([^;]+)/); ret
     day: { id: 'day', cal: 'day', cd: '2026-07-20', text: 'July 20th, 2026', children: ['t1', 't2'] },
     t1: { id: 't1', text: 'buy milk', format: 'todo', children: [] },
     t2: { id: 't2', text: 'call Anna about <a href="#/n/projekt">Projekt X</a>', children: [] },
-    queries: { id: 'queries', text: 'Queries', children: ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'qEmpty'] },
+    queries: { id: 'queries', text: 'Queries', children: ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'qEmpty', 'nt1', 'nt2'] },
+    q9: { id: 'q9', text: '{{query: #Seitenlos}}', children: [] },
+    nt1: { id: 'nt1', text: 'Notiz aus Obsidian #Seitenlos', children: [] },
+    nt2: { id: 'nt2', text: 'Nur ähnlich #Seitenlose', children: [] },
     q6: { id: 'q6', text: '{{query: #Projekt}} {view:table}', children: [] },
     q7: { id: 'q7', text: '{{query: #Projekt}} {view:table} {cols:Due}', children: [] },
     q8: { id: 'q8', text: '{{query: #Projekt}} {view:board} {group:Status}', children: [] },
@@ -111,6 +114,8 @@ const cookieFrom = sc => { const m = (sc || '').match(/rz_session=([^;]+)/); ret
   const r8 = await grid('q8');
   ok(r8 && JSON.stringify(r8.cols.map(c => c.head)) === JSON.stringify(['offen (1)', 'erledigt (1)', 'No Status (1)']), `{group:Status} bildet Spalten nach Wert, Treffer ohne Attribut zuletzt (${r8 && JSON.stringify(r8.cols.map(c => c.head))})`);
   ok(r8 && r8.cols[2] && r8.cols[2].cards[0].includes('Garten'), '… in der letzten Spalte steht der Treffer ohne Status');
+  const r9 = await p.evaluate(() => { const ast = parseLiveQuery(N('q9').text); return ast ? evalLiveQuery(ast, 'q9') : null; });
+  ok(JSON.stringify(r9) === '["nt1"]', `ein #Tag ohne eigene Seite wird über den Text gefunden (${JSON.stringify(r9)})`);
 
   // visual builder: open it, tick "is a to-do", insert, and confirm a working query block appears
   await p.evaluate(() => window.showQueryBuilder());

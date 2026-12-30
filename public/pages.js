@@ -1632,6 +1632,8 @@ window.parseLiveQuery = function parseLiveQuery(raw) {
     if (iso) { tokens.push({ t: 'date', iso }); continue; }
     const id = findPageByTitle(name);
     if (id) tokens.push({ t: 'page', id });
+    // a #tag with no page of its own (written by MCP, capture or the Obsidian sync): match its text
+    else if (m[7] || m[8]) tokens.push({ t: 'tag', name, multi: !!m[7] });
   }
   let i = 0;
   const parse = () => {
@@ -1639,6 +1641,7 @@ window.parseLiveQuery = function parseLiveQuery(raw) {
     if (!tok) return null;
     if (tok.t === 'page') { i++; return { op: 'ref', id: tok.id }; }
     if (tok.t === 'date') { i++; return { op: 'date', iso: tok.iso }; }
+    if (tok.t === 'tag') { i++; return { op: 'tag', name: tok.name, multi: tok.multi }; }
     if (tok.t === 'filter') { i++; return { op: 'filter', cond: tok.cond }; }
     if (tok.t === 'open') {
       i++;
@@ -1678,6 +1681,14 @@ window.evalLiveQuery = function evalLiveQuery(ast, selfId) {
   const inter = sets => sets.reduce((a, s) => new Set([...a].filter(x => s.has(x))));
   const ev = node => {
     if (node.op === 'ref') return refMatches(node.id);
+    if (node.op === 'tag') { // a page-less tag: blocks whose text carries #name (or #[[name]])
+      const esc = node.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = node.multi ? new RegExp('[#@]\\[\\[' + esc + '\\]\\]', 'u')
+        : new RegExp('[#@]' + esc + '(?![\\p{L}\\p{N}_\\-/])', 'u');
+      const set = new Set();
+      for (const id of Object.keys(doc.nodes)) if (isResult(id) && re.test(doc.nodes[id].text)) set.add(id);
+      return set;
+    }
     if (node.op === 'date') return new Set(); // only meaningful inside {between}
     if (node.op === 'filter') { // a search-DSL field condition, e.g. {is:todo} {created:7d}
       const set = new Set();
