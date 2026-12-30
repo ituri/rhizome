@@ -280,10 +280,13 @@ a.page-empty { opacity: 0.62; }
 .save-state { gap: 0; padding: 0; min-width: 28px; min-height: 28px; justify-content: center; }
 .save-dot { width: 9px; height: 9px; }
 @media (max-width: 540px) {
-  #btn-help, #btn-theme { display: none; }
-  #search { width: 120px; }
+  /* phones: these three live in the ⋯ menu instead (see #btn-menu in app2.js); the search box
+     gives way so the ⋯ menu — the only way to Settings — always stays on screen */
+  #btn-help, #btn-theme, #btn-rightbar { display: none !important; }
   .topbar { gap: 8px; }
-  .topbar-right { gap: 2px; }
+  .topbar-right { gap: 2px; flex: 1 1 auto; justify-content: flex-end; }
+  .searchbox { flex: 0 1 120px; min-width: 44px; }
+  #search { width: 100%; min-width: 0; }
 }
 
 .iconbtn {

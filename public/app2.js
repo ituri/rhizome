@@ -3551,6 +3551,18 @@ $('#btn-menu').addEventListener('click', e => {
   if (currentPopover) { closeAllPopovers(); return; }
   openPopover(e.currentTarget, pop => {
     pop.append(menuItem('Settings…', icon('settings'), () => showSettings()));
+    // phones hide these toolbar icons for room (style.css, max-width 540px) — offer them here
+    if (matchMedia('(max-width: 540px)').matches) {
+      // (Keyboard shortcuts already has its own entry at the foot of this menu)
+      for (const k of ['theme', 'rightbar']) {
+        const el = $(TOPBAR_ITEMS[k].el);
+        if (!el || el.style.display === 'none') continue; // already listed under hidden icons
+        const svg = el.querySelector('svg')?.cloneNode(true);
+        // the theme icon holds both moon and sun, switched by CSS under #btn-theme — keep the one shown
+        if (svg && k === 'theme') svg.querySelector(document.documentElement.dataset.theme === 'dark' ? '.ic-moon' : '.ic-sun')?.remove();
+        pop.append(menuItem(TOPBAR_ITEMS[k].label, svg ? svg.outerHTML : '·', () => el.click()));
+      }
+    }
     const tbHidden = topbarHidden();
     if (tbHidden.length && !SHARE_TOKEN) {
       pop.append(document.createElement('hr'));
