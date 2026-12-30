@@ -3243,13 +3243,9 @@ function showSettings(initialTab) {
   const addTab = (name, render) => tabs.push({ name, render });
 
   addTab('Appearance', () => {
-    let g = group('Theme & colour');
-    choice(g, 'Skin', [['Rhizome', 'default'], ['Roam', 'roam']],
-      () => settings.skin || 'default', v => { settings.skin = v; applyTheme(); });
+    let g = group('Look');
     choice(g, 'Theme', [['Light', 'light'], ['Auto', 'auto'], ['Dark', 'dark']],
       () => settings.theme, v => { settings.theme = v; applyTheme(); });
-    choice(g, 'Accent', [['Clay', 'terracotta'], ['Sage', 'sage'], ['Indigo', 'indigo'], ['Ink', 'ink']],
-      () => settings.accent, v => { settings.accent = v; applyTheme(); }); // inert under the Roam skin (accent is pinned to Roam blue)
     choice(g, 'Font', [['Sans', 'default'], ['Serif', 'serif'], ['System', 'system'], ['Mono', 'mono']],
       () => settings.font, v => { settings.font = v; applyTheme(); });
     g = group('Layout');
@@ -3262,7 +3258,7 @@ function showSettings(initialTab) {
     choice(g, 'Expand arrows', [['Always', 'always'], ['On hover', 'hover']],
       () => settings.arrows === 'always' ? 'always' : 'hover', v => { settings.arrows = v; applyTheme(); });
     g = group('Display');
-    bool(g, 'Show rhizome logo', () => settings.showLogo !== false, v => { settings.showLogo = v; applyTheme(); window.pushSharedPref('showLogo'); });
+    bool(g, 'Show rhizome logo', () => settings.showLogo === true, v => { settings.showLogo = v; applyTheme(); window.pushSharedPref('showLogo'); });
     bool(g, 'Show completed items', () => !!settings.showCompleted, v => { settings.showCompleted = v; renderPage(); });
     bool(g, 'Abbreviate namespaces', () => settings.nsAbbrev === true, v => { settings.nsAbbrev = v; applyTheme(); renderPage(); window.renderSidebar?.(); });
     bool(g, 'Smooth animations', () => settings.animations !== false, v => { settings.animations = v; applyTheme(); });

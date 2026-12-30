@@ -11,7 +11,7 @@ const visible = page => page.evaluate(() => { const b = document.querySelector('
   page.on('pageerror', e => { console.log('PAGEERROR:', e.message); f++; });
   await page.goto(API + '/#/outline', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.tree', { timeout: 10000 }); await sleep(300);
-  ok(await visible(page), 'logo shown by default');
+  ok(!(await visible(page)), 'logo hidden by default (Roam look, the search box gets the room)');
   await page.evaluate(() => { settings.showLogo = false; applyTheme(); }); await sleep(100);
   ok(!(await visible(page)), 'logo hidden when showLogo = false');
   await page.evaluate(() => { settings.showLogo = true; applyTheme(); }); await sleep(100);

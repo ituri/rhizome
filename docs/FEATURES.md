@@ -96,7 +96,7 @@ Status as of 2026-07-13. ✅ implemented (covered by the e2e suites in [`tests/`
 | | Hourly rotating backups (last 40) | ✅ | |
 | | Export: text, Markdown, OPML, JSON; Print | ✅ | |
 | | Import: OPML, indented text, JSON | ✅ | |
-| **Appearance** | Light/dark/auto, 4 accents, 4 fonts, density, page width | ✅ | |
+| **Appearance** | Light/dark/auto in one Roam-style look, 4 fonts, density, page width | ✅ | Skin and accent choices removed 2026-12-30 |
 | | Always-show arrows, capitalize-first-word | ✅ | |
 | | Smooth animations toggle | ✅ | Single off-switch for zoom + collapse motion |
 | | Mobile toolbar, responsive layout | ✅ | No native apps |

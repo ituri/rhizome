@@ -42,13 +42,19 @@ const settings = Object.assign(
     showCompleted: true, embeds: true, copyTag: true, sidebar: false,
     width: 'reading', arrows: 'hover', capitalize: false, richTags: false,
     dateFormat: 'medium', weekStart: 'mon', markdownPaste: true, animations: true,
-    showLogo: true, // the "rhizome." wordmark next to the sidebar toggle
+    showLogo: false, // the "rhizome." wordmark next to the sidebar toggle (off: the search box gets the room)
     nsAbbrev: false, // abbreviate namespaced page titles to their last segment (hide the "Foo/" prefix)
     captureTimestamp: true, // prefix quick-capture lines with the local HH:mm
     opSync: true, // op delta-sync is the default save path (PUT remains the fallback)
   },
   JSON.parse(localStorage.getItem('tendril-settings') || '{}')
 );
+// one-time move to the Roam look (2026-12-30): settings were saved with all their defaults, so the
+// old "logo on" default sits in every browser's storage — reset it once to the new default
+if (!settings.lookV2) {
+  settings.showLogo = false; settings.lookV2 = true; delete settings.skin; delete settings.accent;
+  localStorage.setItem('tendril-settings', JSON.stringify(settings));
+}
 
 const undoStack = [];
 const redoStack = [];
@@ -5287,10 +5293,10 @@ function applyTheme() {
     applyTheme._flipTimer = setTimeout(() => html.classList.remove('theme-flip'), 500);
   }
   html.dataset.theme = mode;
-  if (settings.skin && settings.skin !== 'default') html.dataset.skin = settings.skin;
-  else delete html.dataset.skin;
-  if (settings.accent && settings.accent !== 'terracotta') html.dataset.accent = settings.accent;
-  else delete html.dataset.accent;
+  // one look: the Roam palette (light and dark). The old Tendril skin and its accent colours are
+  // gone — a stored skin/accent from earlier versions is simply ignored.
+  html.dataset.skin = 'roam';
+  delete html.dataset.accent;
   if (settings.font && settings.font !== 'default') html.dataset.font = settings.font;
   else delete html.dataset.font;
   if (settings.density && settings.density !== 'cozy') html.dataset.density = settings.density;

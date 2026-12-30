@@ -19,7 +19,7 @@ find-or-create pages via <code>Ctrl+K</code> and <code>[[…]]</code> · All-Pag
   <img alt="Rhizome showing a daily note with nested bullets, to-dos, tags, notes and a quote block" src="docs/screenshots/tendril-light.png">
 </picture>
 
-<p align="center"><sub>Light &amp; dark themes · 4 accent colors · 4 fonts · cozy or compact</sub></p>
+<p align="center"><sub>Light &amp; dark themes in a Roam-style look · 4 fonts · cozy or compact</sub></p>
 
 ## ⚡ Quick start
 
